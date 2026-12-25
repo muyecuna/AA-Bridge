@@ -135,4 +135,6 @@
     <string name="setup_mirror_a11y_button">打开无障碍设置</string>
     <string name="setup_mirror_car_title">连接车机</string>
     <string name="setup_mirror_car_body">插上数据线，选择 AA Bridge 并点「始终」。手机弹出屏幕共享确认时点「允许」。也可以无线连接。</string>
+    <string name="setup_switch_to_mirror">没有 Android Auto？使用镜像模式</string>
+    <string name="setup_switch_to_aa">切换到 Android Auto 模式</string>
 </resources>
