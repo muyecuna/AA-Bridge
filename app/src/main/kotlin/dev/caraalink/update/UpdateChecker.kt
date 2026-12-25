@@ -194,7 +194,7 @@ object UpdateChecker {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "App updates", NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(CHANNEL_ID, context.getString(dev.caraalink.R.string.update_channel), NotificationManager.IMPORTANCE_DEFAULT),
             )
         }
         // Tapping the notification re-opens the app rather than a browser --
@@ -206,7 +206,7 @@ object UpdateChecker {
             .setSmallIcon(dev.caraalink.R.drawable.ic_stat_bridge)
             .setContentTitle(info.title)
             .setSubText(context.getString(dev.caraalink.R.string.made_by))
-            .setContentText("Tap to download and install")
+            .setContentText(context.getString(dev.caraalink.R.string.update_tap_download))
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .build()
