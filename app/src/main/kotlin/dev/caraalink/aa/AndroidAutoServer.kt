@@ -21,6 +21,12 @@ object AndroidAutoServer {
 
     fun isRunning(): Boolean = CarSession.isListening(PORT)
 
+    /** False on phones without Android Auto (e.g. mainland-China ROMs): those use mirror mode. */
+    fun isInstalled(context: Context): Boolean = runCatching {
+        context.packageManager.getPackageInfo(ANDROID_AUTO_PACKAGE, 0)
+        true
+    }.getOrDefault(false)
+
     /** Only a waiting car reopens Android Auto by itself; Closed waits for the driver. */
     fun shouldAutoOpen(screen: CarScreen, serverRunning: Boolean): Boolean =
         serverRunning && (screen == CarScreen.WAITING || screen == CarScreen.NOT_RESPONDING)
