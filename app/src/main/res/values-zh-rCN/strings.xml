@@ -122,4 +122,17 @@
     <string name="support_in_egypt">在埃及？</string>
     <string name="car_support_line">请作者喝杯咖啡支持一下</string>
     <string name="car_support_open_aa">打开 Android Auto</string>
+
+    <string name="accessibility_service_label">AA Bridge 镜像触摸</string>
+    <string name="accessibility_service_description">镜像时把车机屏幕的触摸回放到手机上，这样能在车机上点按、滑动手机应用（如导航）。</string>
+    <string name="car_mirror_title">请在手机上允许屏幕镜像</string>
+    <string name="car_mirror_body">在手机上点「允许」，手机画面就会显示在这里。声音走蓝牙播放。</string>
+    <string name="car_mirror_open">镜像手机屏幕</string>
+    <string name="capture_notif_title">把手机画面显示到车机</string>
+    <string name="capture_notif_text">点这里允许屏幕镜像</string>
+    <string name="setup_mirror_a11y_title">开启镜像触摸（无障碍）</string>
+    <string name="setup_mirror_a11y_body">这台手机没有 Android Auto，AA Bridge 改用手机屏幕镜像。开启无障碍后，车机上的点按才能传到手机。</string>
+    <string name="setup_mirror_a11y_button">打开无障碍设置</string>
+    <string name="setup_mirror_car_title">连接车机</string>
+    <string name="setup_mirror_car_body">插上数据线，选择 AA Bridge 并点「始终」。手机弹出屏幕共享确认时点「允许」。也可以无线连接。</string>
 </resources>
