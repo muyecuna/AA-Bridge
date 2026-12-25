@@ -19,7 +19,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import dev.caraalink.R
 
-enum class CarScreen { WAITING, STARTING, NOT_RESPONDING, CLOSED, SUPPORT }
+enum class CarScreen { WAITING, STARTING, NOT_RESPONDING, CLOSED, SUPPORT, MIRROR }
 
 /** Full-screen car message shown whenever Android Auto isn't on the car screen. */
 class CarStatusPresentation(
@@ -27,6 +27,8 @@ class CarStatusPresentation(
     display: Display,
     private val screen: CarScreen,
     private val onOpenAa: () -> Unit,
+    /** Mirror mode reuses the Closed screen with a mirror label on its button. */
+    private val openLabel: Int = R.string.car_open_aa,
     /** Which payment the support page shows; Developer tools overrides it to capture both. */
     private val egypt: Boolean = dev.caraalink.support.SupportAsk.inEgypt(context),
 ) : Presentation(context, display) {
@@ -48,9 +50,10 @@ class CarStatusPresentation(
             CarScreen.NOT_RESPONDING -> R.string.car_not_responding_title
             CarScreen.CLOSED -> R.string.car_closed_title
             CarScreen.SUPPORT -> R.string.support_if_helped
+            CarScreen.MIRROR -> R.string.car_mirror_title
         }
         // Amber when the driver has to act, as on the phone.
-        val needsDriver = screen == CarScreen.WAITING || screen == CarScreen.NOT_RESPONDING
+        val needsDriver = screen == CarScreen.WAITING || screen == CarScreen.NOT_RESPONDING || screen == CarScreen.MIRROR
         column.addView(text(title, 30f, if (needsDriver) AMBER else TEXT, bold = true))
         when (screen) {
             CarScreen.WAITING -> {
@@ -65,7 +68,8 @@ class CarStatusPresentation(
                 ProgressBar(context).apply { indeterminateTintList = ColorStateList.valueOf(ACCENT) },
                 spaced(dp(48), dp(48)),
             )
-            CarScreen.CLOSED -> column.addView(openButton(), spaced())
+            CarScreen.CLOSED -> column.addView(openButton(openLabel), spaced())
+            CarScreen.MIRROR -> column.addView(text(R.string.car_mirror_body, 18f, MUTED))
             CarScreen.SUPPORT -> Unit
         }
         setContentView(FrameLayout(context).apply {

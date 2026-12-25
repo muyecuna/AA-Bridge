@@ -2,12 +2,15 @@ package dev.caraalink.video
 
 import android.app.Presentation
 import android.content.Context
+import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.projection.MediaProjection
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Display
+import dev.caraalink.accessibility.HeadUnitServerAccessibilityService
 import dev.caraalink.diagnostics.DiagnosticLogger
 import android.view.MotionEvent
 import android.view.Surface
@@ -15,25 +18,53 @@ import android.view.WindowManager
 
 /**
  * Owns what the car sees. One private virtual display (never seen by DeX)
- * renders into the encoder's surface and shows Android Auto or a status screen.
- * All work happens on the main thread.
+ * renders into the encoder's surface and shows Android Auto, a status
+ * screen, or -- mirror mode, ported from upstream CarAALink -- the phone
+ * screen itself via a MediaProjection AUTO_MIRROR display drawn into the
+ * mirror view's TextureView. All work happens on the main thread.
  */
 class CarDisplay(
     private val context: Context,
     private val onOpenAa: () -> Unit,
+    /** Mirror mode: the driver tapped the mirror view's exit button. */
+    private val onExitMirror: () -> Unit = {},
+    private val openLabel: Int = dev.caraalink.R.string.car_open_aa,
 ) {
-    enum class Mode { STATUS, AA }
+    enum class Mode { STATUS, AA, MIRROR }
 
     private val main = Handler(Looper.getMainLooper())
     private val logger = DiagnosticLogger(context, "car-display")
     private var carDisplay: VirtualDisplay? = null
     private var presentation: Presentation? = null
+    private var projection: MediaProjection? = null
+    private var mirrorDisplay: VirtualDisplay? = null
     @Volatile var mode = Mode.STATUS
         private set
     /** Last status screen shown; stays put while Android Auto is on screen. */
     @Volatile var screen = CarScreen.STARTING
         private set
     private var touchDownAt = 0L
+
+    // Mirror canvas is sized from the phone when (re)built; rebuild on a real
+    // phone rotation so landscape content expands instead of letterboxing
+    // smaller inside a fixed portrait canvas (upstream CarAALink logic).
+    private var lastMirrorPortrait: Boolean? = null
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != Display.DEFAULT_DISPLAY || mode != Mode.MIRROR) return
+            val phone = phoneSize()
+            val portrait = phone.y >= phone.x
+            if (lastMirrorPortrait != null && lastMirrorPortrait == portrait) return
+            lastMirrorPortrait = portrait
+            main.post { showCurrent() }
+        }
+    }
+
+    init {
+        context.getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, main)
+    }
 
     /** Point the car display at a (new) encoder surface of [w]x[h]. */
     fun attach(surface: Surface, w: Int, h: Int) = main.post {
@@ -54,6 +85,55 @@ class CarDisplay(
         this.screen = screen
         mode = Mode.STATUS
         showCurrent()
+    }
+
+    fun hasProjection() = projection != null
+
+    fun setProjection(p: MediaProjection, showMirrorNow: Boolean) = main.post {
+        projection?.stop()
+        mirrorDisplay?.release()
+        mirrorDisplay = null
+        projection = p
+        if (showMirrorNow) {
+            mode = Mode.MIRROR
+            showCurrent()
+        }
+        p.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                main.post {
+                    if (projection === p) {
+                        projection = null
+                        mirrorDisplay?.release()
+                        mirrorDisplay = null
+                        if (mode == Mode.MIRROR) {
+                            mode = Mode.STATUS
+                            screen = CarScreen.CLOSED
+                            showCurrent()
+                        }
+                    }
+                }
+            }
+        }, main)
+    }
+
+    /** Returns false when there's no screen-capture permission yet. */
+    fun showMirror(): Boolean {
+        if (projection == null) return false
+        main.post {
+            mode = Mode.MIRROR
+            showCurrent()
+        }
+        return true
+    }
+
+    /** Leaves mirror for real: stops capture instead of just hiding it. */
+    fun stopMirror() = main.post {
+        if (mode == Mode.MIRROR) {
+            projection?.stop()
+            projection = null
+            mirrorDisplay?.release()
+            mirrorDisplay = null
+        }
     }
 
     /**
@@ -89,10 +169,11 @@ class CarDisplay(
         presentation?.dismiss()
         presentation = try {
             when {
+                mode == Mode.MIRROR && projection != null -> mirrorPresentation(display)
                 mode == Mode.AA && aaVideoSize != null -> aaPresentation(display)
                 else -> {
                     mode = Mode.STATUS
-                    CarStatusPresentation(context, display, screen, onOpenAa)
+                    CarStatusPresentation(context, display, screen, onOpenAa, openLabel)
                 }
             }.also { it.show() }
         } catch (e: WindowManager.InvalidDisplayException) {
@@ -111,6 +192,54 @@ class CarDisplay(
         )
     }
 
+    private fun mirrorPresentation(display: Display): Presentation {
+        val phone = phoneSize()
+        lastMirrorPortrait = phone.y >= phone.x
+        // Half resolution is plenty for a 720p-tall car screen and halves encoder load.
+        val mw = phone.x / 2
+        val mh = phone.y / 2
+        return MirrorPresentation(
+            context, display, mw, mh,
+            onBack = { HeadUnitServerAccessibilityService.instance?.backOnPhone() },
+            onExit = onExitMirror,
+            onSurface = { s -> attachMirror(s, mw, mh) },
+            onPhoneStroke = { x1, y1, x2, y2, ms -> replayOnPhone(x1, y1, x2, y2, ms) },
+        )
+    }
+
+    private fun attachMirror(surface: Surface?, w: Int, h: Int) {
+        val p = projection ?: return
+        val dpi = context.resources.displayMetrics.densityDpi / 2
+        val existing = mirrorDisplay
+        if (existing != null) {
+            existing.resize(w, h, dpi)
+            existing.surface = surface
+            return
+        }
+        if (surface == null) return
+        // One createVirtualDisplay per projection on Android 14+, so keep it and swap surfaces.
+        // AUTO_MIRROR = a copy of the phone screen, not a second display (no DeX).
+        mirrorDisplay = p.createVirtualDisplay(
+            "CarAALink-mirror", w, h, dpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null,
+        )
+    }
+
+    private fun replayOnPhone(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long) {
+        val a11y = HeadUnitServerAccessibilityService.instance ?: run {
+            logger.log("mirror touch dropped: accessibility service is off")
+            return
+        }
+        val phone = phoneSize()
+        a11y.dispatchStroke(x1 * phone.x, y1 * phone.y, x2 * phone.x, y2 * phone.y, ms)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun phoneSize(): Point {
+        val d = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        return Point().also { d.getRealSize(it) }
+    }
+
     /** Car touch in car-display pixels, delivered to whatever is on screen. */
     fun touch(action: Int, x: Float, y: Float) = main.post {
         val view = presentation?.window?.decorView ?: return@post
@@ -125,9 +254,14 @@ class CarDisplay(
     fun redraw() = main.post { presentation?.window?.decorView?.invalidate() }
 
     fun release() = main.post {
+        context.getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
         presentation?.dismiss()
         presentation = null
         carDisplay?.release()
         carDisplay = null
+        mirrorDisplay?.release()
+        mirrorDisplay = null
+        projection?.stop()
+        projection = null
     }
 }
