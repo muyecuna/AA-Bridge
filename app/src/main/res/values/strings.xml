@@ -120,4 +120,8 @@
     <string name="support_in_egypt" translatable="false">في مصر؟</string>
     <string name="car_support_line" translatable="false">ادعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه</string>
     <string name="car_support_open_aa" translatable="false">افتح Android Auto</string>
+    <string name="update_channel">App updates</string>
+    <string name="update_tap_download">Tap to download and install</string>
+
+
 </resources>
