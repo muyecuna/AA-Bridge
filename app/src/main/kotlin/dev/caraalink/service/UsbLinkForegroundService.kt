@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo
 import dev.caraalink.link.CarSession
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -55,6 +56,7 @@ class UsbLinkForegroundService : Service() {
     private var sniffer: UsbSnifferDiagnostic? = null
     private var adbProbe: AdbHandshakeProbe? = null
     private var session: CarSession? = null
+    private var pendingProjection: Pair<Int, Intent>? = null
     private var pendingAccessory: UsbAccessory? = null
     private var resumeActiveMode: ((UsbAccessory) -> Unit)? = null
     private var detachStopRunnable: Runnable? = null
@@ -155,6 +157,7 @@ class UsbLinkForegroundService : Service() {
                     ?: AppSettings.wirelessCar(this)
                 beginWireless(target)
             }
+            ACTION_PROJECTION_GRANTED -> onProjectionGranted(intent)
             ACTION_STOP -> {
                 Log.i(TAG, "onStartCommand: ACTION_STOP")
                 stopping = true
@@ -237,7 +240,7 @@ class UsbLinkForegroundService : Service() {
         adbProbe?.stop()
         session?.stop()
         lateinit var s: CarSession
-        s = CarSession(this, accessory, showSupportPage = supportPageDue(fresh)) { reason ->
+        s = CarSession(this, accessory, showSupportPage = supportPageDue(fresh), onRequestScreenCapture = ::requestScreenCapture) { reason ->
             handler.post {
                 Log.i(TAG, "session ended: $reason")
                 // A replaced session's end must not stop the service under the new one.
@@ -251,6 +254,7 @@ class UsbLinkForegroundService : Service() {
             }
         }
         session = s
+        pendingProjection?.let { (code, data) -> pendingProjection = null; applyProjection(code, data) }
         if (!s.start()) {
             ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.ERROR, lastError = "openAccessory() returned null") }
             session = null
@@ -269,6 +273,76 @@ class UsbLinkForegroundService : Service() {
                 stopSelfCleanly()
             }
             return
+        }
+    }
+
+    // --- mirror mode (no Android Auto on the phone) ---
+
+    private fun requestScreenCapture() {
+        val intent = Intent(this, ProjectionRequestActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { startActivity(intent) }
+            .onFailure { Log.w(TAG, "requestScreenCapture failed", it) }
+        // Android may silently block activity starts from the background; the notification always works.
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.notify(NOTIFICATION_ID_CAPTURE, NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_slideshow)
+            .setContentTitle(getString(R.string.capture_notif_title))
+            .setContentText(getString(R.string.capture_notif_text))
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(PendingIntent.getActivity(this, 1, intent, PendingIntent.FLAG_IMMUTABLE))
+            .build())
+    }
+
+    private fun onProjectionGranted(intent: Intent) {
+        val code = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+        @Suppress("DEPRECATION")
+        val data = intent.getParcelableExtra<Intent>(EXTRA_RESULT_DATA) ?: return
+        if (session == null) {
+            // Consent can arrive before the session exists; hold it until then.
+            pendingProjection = code to data
+            if (pendingAccessory == null) {
+                runCatching {
+                    startForeground(NOTIFICATION_ID, buildNotification(ConnectionStateHolder.snapshot),
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+                }
+                stopSelfCleanly()
+            }
+            return
+        }
+        applyProjection(code, data)
+    }
+
+    private fun applyProjection(code: Int, data: Intent) {
+        try {
+            // Android 14+: the foreground service must carry the mediaProjection
+            // type before getMediaProjection(). Keep the existing types too.
+            val mic = if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+            ) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+            try {
+                startForeground(
+                    NOTIFICATION_ID,
+                    buildNotification(ConnectionStateHolder.snapshot),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or mic,
+                )
+            } catch (e: SecurityException) {
+                Log.w(TAG, "startForeground with mediaProjection+mic refused -- retrying without mic", e)
+                startForeground(
+                    NOTIFICATION_ID,
+                    buildNotification(ConnectionStateHolder.snapshot),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+                )
+            }
+            val projection = getSystemService(MediaProjectionManager::class.java)
+                .getMediaProjection(code, data)
+            if (projection != null) session?.setProjection(projection)
+        } catch (e: Exception) {
+            Log.w(TAG, "applyProjection failed", e)
         }
     }
 
@@ -367,8 +441,9 @@ class UsbLinkForegroundService : Service() {
         session?.stop()
         session = null
         lateinit var s: CarSession
-        s = CarSession(this, null, keepAndroidAuto = true, showSupportPage = supportPageDue(fresh)) { reason -> handler.post { if (session === s) onWirelessSessionEnded(reason) } }
+        s = CarSession(this, null, keepAndroidAuto = true, showSupportPage = supportPageDue(fresh), onRequestScreenCapture = ::requestScreenCapture) { reason -> handler.post { if (session === s) onWirelessSessionEnded(reason) } }
         session = s
+        pendingProjection?.let { (code, data) -> pendingProjection = null; applyProjection(code, data) }
         s.startWireless()
     }
 
@@ -664,6 +739,7 @@ class UsbLinkForegroundService : Service() {
         /** QDLink ignores a cable session within 6 s of the last one (Shams-eldin's Emgrand Auto, from QDLink's code). */
         private val QD_RECONNECT_DELAYS_MS = longArrayOf(6_000, 6_000, 10_000, 30_000, 60_000)
         private const val OPEN_TO_RECONNECT_ID = 4
+        private const val NOTIFICATION_ID_CAPTURE = 5
         private const val SEARCH_TIMEOUT_MS = 30_000L
         private const val CONNECT_TIMEOUT_MS = 30_000L
         private const val RECONNECT_WINDOW_MS = 120_000L
@@ -682,6 +758,9 @@ class UsbLinkForegroundService : Service() {
             if (now < reconnectUntil) null else WirelessPhase.FAILED
 
         const val ACTION_START_WIRELESS = "dev.caraalink.service.action.START_WIRELESS"
+        const val ACTION_PROJECTION_GRANTED = "dev.caraalink.service.action.PROJECTION_GRANTED"
+        const val EXTRA_RESULT_CODE = "result_code"
+        const val EXTRA_RESULT_DATA = "result_data"
         const val EXTRA_CAR_ADDRESS = "car_address"
         const val EXTRA_CAR_NAME = "car_name"
     }
