@@ -46,11 +46,17 @@ data class SetupProgress(
     val devModeConfirmed: Boolean,
     val serverRunning: Boolean,
     val carConnectedOnce: Boolean,
+    /** No Android Auto on this phone: mirror mode, steps are permissions/accessibility/car. */
+    val mirrorMode: Boolean = false,
+    val accessibilityEnabled: Boolean = false,
 )
 
 /** First unfinished step, 1..4, or 5 when all are done. A running server proves developer mode is on. */
 fun SetupProgress.currentStep(): Int = when {
     !permissionsGranted -> 1
+    mirrorMode && !accessibilityEnabled -> 2
+    mirrorMode && !carConnectedOnce -> 3
+    mirrorMode -> 5
     !(devModeConfirmed || serverRunning) -> 2
     !serverRunning -> 3
     !carConnectedOnce -> 4

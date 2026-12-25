@@ -57,6 +57,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.caraalink.R
 import dev.caraalink.aa.AndroidAutoServer
+import dev.caraalink.accessibility.HeadUnitServerAccessibilityService
 import dev.caraalink.settings.AppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -81,11 +82,14 @@ private fun progress(context: Context, serverRunning: Boolean) = SetupProgress(
     devModeConfirmed = AppSettings.devModeConfirmed(context),
     serverRunning = serverRunning,
     carConnectedOnce = AppSettings.carConnectedOnce(context),
+    mirrorMode = !AndroidAutoServer.isInstalled(context),
+    accessibilityEnabled = HeadUnitServerAccessibilityService.isEnabled(context),
 )
 
 @Composable
 fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
     val context = LocalContext.current
+    val mirrorMode = remember { !AndroidAutoServer.isInstalled(context) }
     var step by remember { mutableIntStateOf(progress(context, serverRunning = false).currentStep()) }
     var requested by rememberSaveable { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -131,6 +135,19 @@ fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
                         }
                     })
                 }
+                if (mirrorMode) {
+                    StepCard(2, step, R.string.setup_mirror_a11y_title, R.string.setup_mirror_a11y_body) {
+                        GlowButton(stringResource(R.string.setup_mirror_a11y_button), {
+                            context.startActivity(
+                                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        })
+                    }
+                    StepCard(3, step, R.string.setup_mirror_car_title, R.string.setup_mirror_car_body) {
+                        TextButton(onClick = onOpenNearby) { Text(stringResource(R.string.home_connect_wireless)) }
+                    }
+                } else {
                 StepCard(2, step, R.string.setup_dev_title, R.string.setup_dev_body) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         GlowButton(stringResource(R.string.open_aa), { AndroidAutoServer.openSettings(context) })
@@ -149,6 +166,7 @@ fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
                 }
                 StepCard(4, step, R.string.setup_car_title, R.string.setup_car_body) {
                     TextButton(onClick = onOpenNearby) { Text(stringResource(R.string.home_connect_wireless)) }
+                }
                 }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { SendLogsLink() }
                 Spacer(Modifier.height(24.dp))
