@@ -30,6 +30,15 @@ class AppStateTest {
     }
 
     @Test
+    fun mirrorSetupSteps() {
+        // No Android Auto: permissions -> accessibility -> car, never the AA server steps.
+        assertEquals(1, SetupProgress(false, false, false, false, mirrorMode = true).currentStep())
+        assertEquals(2, SetupProgress(true, false, false, false, mirrorMode = true).currentStep())
+        assertEquals(3, SetupProgress(true, false, false, false, mirrorMode = true, accessibilityEnabled = true).currentStep())
+        assertEquals(5, SetupProgress(true, false, false, true, mirrorMode = true, accessibilityEnabled = true).currentStep())
+    }
+
+    @Test
     fun wirelessHomeStates() {
         assertEquals(HomeState.NEEDS_TAP, homeState(false, false, WirelessPhase.SEARCHING))
         assertEquals(HomeState.SEARCHING, homeState(true, false, WirelessPhase.SEARCHING))
