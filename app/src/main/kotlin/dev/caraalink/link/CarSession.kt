@@ -27,6 +27,8 @@ class CarSession(
     private val keepAndroidAuto: Boolean = false,
     /** Once a month, a fresh connection shows the support page before Android Auto. */
     private val showSupportPage: Boolean = false,
+    /** Mirror mode: ask the phone for screen-capture consent (service owns the activity). */
+    private val onRequestScreenCapture: () -> Unit = {},
     private val onEnded: (String) -> Unit,
 ) : MirrorHost {
 
@@ -37,7 +39,34 @@ class CarSession(
     private var encoder: CarVideoEncoder? = null
     private var pxc: PxcChannel? = null
     private val features = CarFeatures(context)
-    private val display = CarDisplay(context, onOpenAa = { openAndroidAuto() })
+    /** No Android Auto on this phone (mainland-China ROM): mirror the phone screen instead. */
+    private val mirrorMode = !AndroidAutoServer.isInstalled(context)
+
+    private val display = CarDisplay(
+        context,
+        onOpenAa = { if (mirrorMode) requestMirror() else openAndroidAuto() },
+        onExitMirror = { closeMirror() },
+        openLabel = if (mirrorMode) dev.caraalink.R.string.car_mirror_open
+            else dev.caraalink.R.string.car_open_aa,
+    )
+
+    /** Screen-capture consent granted on the phone; show the mirror on the car. */
+    fun setProjection(projection: android.media.projection.MediaProjection) {
+        display.setProjection(projection, showMirrorNow = true)
+        logger.log("Screen capture granted -- mirroring phone screen")
+    }
+
+    private fun requestMirror() {
+        if (released) return
+        if (display.showMirror()) return
+        display.showStatus(CarScreen.MIRROR)
+        onRequestScreenCapture()
+    }
+
+    private fun closeMirror() {
+        display.stopMirror()
+        display.showStatus(CarScreen.CLOSED)
+    }
 
     /** The driver left Android Auto on purpose; stay on Closed until they tap to reopen. */
     private fun closeAa() {
@@ -449,6 +478,8 @@ class CarSession(
                 logger.log("showing the monthly support page before Android Auto")
                 dev.caraalink.settings.AppSettings.setSupportCarPageShownAt(context, System.currentTimeMillis())
                 display.showStatus(CarScreen.SUPPORT)
+            } else if (mirrorMode) {
+                requestMirror()
             } else {
                 openAndroidAuto()
             }
@@ -473,6 +504,14 @@ class CarSession(
 
     override fun onKey(key: Int) {
         logger.log("car key $key")
+        if (mirrorMode) {
+            when (key) {
+                MirrorControlChannel.KEY_BACK ->
+                    dev.caraalink.accessibility.HeadUnitServerAccessibilityService.instance?.backOnPhone()
+                MirrorControlChannel.KEY_HOME -> closeMirror()
+            }
+            return
+        }
         if (key == MirrorControlChannel.KEY_HOME || key == MirrorControlChannel.KEY_BACK) closeAa()
     }
 
