@@ -10,22 +10,44 @@ import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import dev.caraalink.R
 import dev.caraalink.link.CarSession
+import dev.caraalink.settings.AppSettings
 import dev.caraalink.video.CarScreen
 
 /** Android Auto's developer head unit server: detection, opening its settings, and the "needs a tap" notification. */
 object AndroidAutoServer {
     const val PORT = 5277
     private const val ANDROID_AUTO_PACKAGE = "com.google.android.projection.gearhead"
+    private const val GMS_PACKAGE = "com.google.android.gms"
     private const val CHANNEL_ID = "aa_needs_tap"
     private const val NOTIFICATION_ID = 3
 
     fun isRunning(): Boolean = CarSession.isListening(PORT)
 
-    /** False on phones without Android Auto (e.g. mainland-China ROMs): those use mirror mode. */
-    fun isInstalled(context: Context): Boolean = runCatching {
-        context.packageManager.getPackageInfo(ANDROID_AUTO_PACKAGE, 0)
-        true
+    private fun packageEnabled(context: Context, pkg: String): Boolean = runCatching {
+        context.packageManager.getApplicationInfo(pkg, 0).enabled
     }.getOrDefault(false)
+
+    /**
+     * True only when Android Auto can actually run: the gearhead package is
+     * present and enabled AND Google Play services is present and enabled.
+     * Mainland-China ROMs often ship a gearhead stub with no GMS behind it --
+     * package presence alone misdetected those as AA-capable and setup got
+     * stuck on the developer-mode step.
+     */
+    fun isUsable(context: Context): Boolean =
+        packageEnabled(context, ANDROID_AUTO_PACKAGE) && packageEnabled(context, GMS_PACKAGE)
+
+    /**
+     * Single source of truth for mirror vs Android Auto, used by setup UI,
+     * home screen and CarSession alike. A manual choice in setup wins over
+     * auto-detection.
+     */
+    fun useMirrorMode(context: Context): Boolean =
+        when (AppSettings.mirrorModeChoice(context)) {
+            AppSettings.MirrorModeChoice.MIRROR -> true
+            AppSettings.MirrorModeChoice.ANDROID_AUTO -> false
+            AppSettings.MirrorModeChoice.AUTO -> !isUsable(context)
+        }
 
     /** Only a waiting car reopens Android Auto by itself; Closed waits for the driver. */
     fun shouldAutoOpen(screen: CarScreen, serverRunning: Boolean): Boolean =
