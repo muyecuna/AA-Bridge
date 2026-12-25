@@ -105,6 +105,8 @@
     <string name="tile_link">Link</string>
     <string name="link_wireless_short">Wireless</string>
     <string name="link_cable_short">Cable</string>
+    <string name="update_channel">App updates</string>
+    <string name="update_tap_download">Tap to download and install</string>
 
     <!-- Support ask: Arabic on every phone, so these have no translations. -->
     <string name="support_if_helped" translatable="false">لو الابلكيشن ساعدك واستفدت بيه</string>
@@ -120,8 +122,18 @@
     <string name="support_in_egypt" translatable="false">في مصر؟</string>
     <string name="car_support_line" translatable="false">ادعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه</string>
     <string name="car_support_open_aa" translatable="false">افتح Android Auto</string>
-    <string name="update_channel">App updates</string>
-    <string name="update_tap_download">Tap to download and install</string>
 
-
+    <!-- Mirror mode (phones without Android Auto) -->
+    <string name="accessibility_service_label">AA Bridge mirror touch</string>
+    <string name="accessibility_service_description">Replays touches from the car screen on your phone while mirroring, so you can tap and swipe apps (such as navigation) from the car.</string>
+    <string name="car_mirror_title">Allow screen mirroring on your phone</string>
+    <string name="car_mirror_body">Tap Allow on the phone, then your phone screen appears here. Sound plays over Bluetooth.</string>
+    <string name="car_mirror_open">Mirror phone screen</string>
+    <string name="capture_notif_title">Show phone screen on the car</string>
+    <string name="capture_notif_text">Tap to allow screen mirroring</string>
+    <string name="setup_mirror_a11y_title">Turn on mirror touch (accessibility)</string>
+    <string name="setup_mirror_a11y_body">This phone has no Android Auto, so AA Bridge mirrors your phone screen instead. Accessibility lets car-screen taps reach your phone.</string>
+    <string name="setup_mirror_a11y_button">Open accessibility settings</string>
+    <string name="setup_mirror_car_title">Connect to your car</string>
+    <string name="setup_mirror_car_body">Plug in, then choose AA Bridge and Always. When the phone asks to share its screen, tap Allow. Or connect without a cable.</string>
 </resources>
