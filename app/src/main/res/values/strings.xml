@@ -136,4 +136,6 @@
     <string name="setup_mirror_a11y_button">Open accessibility settings</string>
     <string name="setup_mirror_car_title">Connect to your car</string>
     <string name="setup_mirror_car_body">Plug in, then choose AA Bridge and Always. When the phone asks to share its screen, tap Allow. Or connect without a cable.</string>
+    <string name="setup_switch_to_mirror">No Android Auto? Use mirror mode</string>
+    <string name="setup_switch_to_aa">Switch to Android Auto mode</string>
 </resources>
