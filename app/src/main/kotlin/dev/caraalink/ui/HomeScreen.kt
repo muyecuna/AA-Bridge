@@ -128,7 +128,7 @@ private fun stopLink(context: Context) {
 @Composable
 fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupportBanner: Boolean, onOpenSupport: () -> Unit) {
     val context = LocalContext.current
-    val serverRunning = rememberServerRunning() || !AndroidAutoServer.isInstalled(context)
+    val serverRunning = rememberServerRunning() || AndroidAutoServer.useMirrorMode(context)
     val connection = rememberConnection()
     val carConnected = connection.phase.isCarConnected()
     val state = homeState(serverRunning, carConnected, connection.wireless, connection.aaNotResponding)

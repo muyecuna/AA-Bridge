@@ -82,14 +82,14 @@ private fun progress(context: Context, serverRunning: Boolean) = SetupProgress(
     devModeConfirmed = AppSettings.devModeConfirmed(context),
     serverRunning = serverRunning,
     carConnectedOnce = AppSettings.carConnectedOnce(context),
-    mirrorMode = !AndroidAutoServer.isInstalled(context),
+    mirrorMode = AndroidAutoServer.useMirrorMode(context),
     accessibilityEnabled = HeadUnitServerAccessibilityService.isEnabled(context),
 )
 
 @Composable
 fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
     val context = LocalContext.current
-    val mirrorMode = remember { !AndroidAutoServer.isInstalled(context) }
+    var mirrorMode by remember { mutableStateOf(AndroidAutoServer.useMirrorMode(context)) }
     var step by remember { mutableIntStateOf(progress(context, serverRunning = false).currentStep()) }
     var requested by rememberSaveable { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -167,6 +167,21 @@ fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
                 StepCard(4, step, R.string.setup_car_title, R.string.setup_car_body) {
                     TextButton(onClick = onOpenNearby) { Text(stringResource(R.string.home_connect_wireless)) }
                 }
+                }
+                // Manual override: auto-detection can still be wrong on odd ROMs,
+                // and the choice persists for CarSession too.
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = {
+                        mirrorMode = !mirrorMode
+                        AppSettings.setMirrorModeChoice(
+                            context,
+                            if (mirrorMode) AppSettings.MirrorModeChoice.MIRROR
+                            else AppSettings.MirrorModeChoice.ANDROID_AUTO,
+                        )
+                        step = progress(context, serverRunning = false).currentStep()
+                    }) {
+                        Text(stringResource(if (mirrorMode) R.string.setup_switch_to_aa else R.string.setup_switch_to_mirror))
+                    }
                 }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { SendLogsLink() }
                 Spacer(Modifier.height(24.dp))
