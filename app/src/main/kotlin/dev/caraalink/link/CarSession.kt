@@ -40,7 +40,7 @@ class CarSession(
     private var pxc: PxcChannel? = null
     private val features = CarFeatures(context)
     /** No Android Auto on this phone (mainland-China ROM): mirror the phone screen instead. */
-    private val mirrorMode = !AndroidAutoServer.isInstalled(context)
+    private val mirrorMode = AndroidAutoServer.useMirrorMode(context)
 
     private val display = CarDisplay(
         context,
