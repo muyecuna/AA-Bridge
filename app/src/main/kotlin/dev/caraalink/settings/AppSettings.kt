@@ -17,6 +17,7 @@ object AppSettings {
     enum class AaAudioRoute { BT_PREFERRED, DEVICE_ONLY, PHONE_DIRECT }
     enum class CarOrientation { AUTO, LANDSCAPE, PORTRAIT }
     enum class AaFillMode { FIT, FILL }
+    enum class MirrorModeChoice { AUTO, MIRROR, ANDROID_AUTO }
 
     private fun prefs(context: Context) =
         PreferenceManager.getDefaultSharedPreferences(context)
@@ -26,6 +27,24 @@ object AppSettings {
     fun devModeConfirmed(context: Context): Boolean = prefs(context).getBoolean("dev_mode_confirmed", false)
     fun setDevModeConfirmed(context: Context, value: Boolean) = prefs(context).edit().putBoolean("dev_mode_confirmed", value).apply()
     fun carConnectedOnce(context: Context): Boolean = prefs(context).getBoolean("car_connected_once", false)
+
+    /** Manual mirror/AA override from setup; AUTO means detect (see AndroidAutoServer.useMirrorMode). */
+    fun mirrorModeChoice(context: Context): MirrorModeChoice =
+        when (prefs(context).getString("mirror_mode_choice", "auto")) {
+            "mirror" -> MirrorModeChoice.MIRROR
+            "android_auto" -> MirrorModeChoice.ANDROID_AUTO
+            else -> MirrorModeChoice.AUTO
+        }
+
+    fun setMirrorModeChoice(context: Context, choice: MirrorModeChoice) =
+        prefs(context).edit().putString(
+            "mirror_mode_choice",
+            when (choice) {
+                MirrorModeChoice.MIRROR -> "mirror"
+                MirrorModeChoice.ANDROID_AUTO -> "android_auto"
+                MirrorModeChoice.AUTO -> "auto"
+            },
+        ).apply()
     fun setCarConnectedOnce(context: Context) = prefs(context).edit().putBoolean("car_connected_once", true).apply()
 
     fun supportHelped(context: Context): Boolean = prefs(context).getBoolean("support_helped", false)
